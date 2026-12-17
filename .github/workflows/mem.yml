@@ -62,6 +62,8 @@ jobs:
           }
           end=$(( $(date +%s) + 330*60 ))
           while :; do
+            # pick up any code changes pushed to main since this run started (mem's memory in data/ is untouched)
+            git fetch -q --depth 1 origin "${{ github.ref_name }}" && git reset -q --hard FETCH_HEAD || echo "could not refresh code, using what's here"
             timeout 20m npx tsx src/tick.ts || echo "tick failed, trying again next tick"
             save
             now=$(date +%s)
