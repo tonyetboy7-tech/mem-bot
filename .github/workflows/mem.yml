@@ -1,6 +1,6 @@
 # mem's heartbeat on GitHub's free runners (free for public repos).
 # GitHub's timer alone is unreliable (it can drop to a couple of runs a day), so each run stays awake for
-# about 5.5 hours, ticking every 5 minutes, then starts the next run itself. The timer below is only a backup
+# about 50 minutes, ticking every 5 minutes, then starts the next run itself (so settings you change apply within the hour). The timer below is only a backup
 # that restarts the chain if it ever stops. To pause mem completely: Actions > mem > "..." > Disable workflow.
 # mem's memory and public feed live on the "data" branch: data/public/feed.json is what the site reads.
 name: mem
@@ -17,7 +17,7 @@ permissions:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
       - name: Load mem's memory
@@ -46,7 +46,7 @@ jobs:
           key: deps-${{ hashFiles('package.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm install --no-audit --no-fund
-      - name: mem's ticks (every 5 minutes for about 5.5 hours)
+      - name: mem's ticks (every 5 minutes for about 50 minutes)
         id: ticks
         run: |
           save() {
@@ -60,7 +60,7 @@ jobs:
               git commit -qm "mem $(date -u +%FT%TZ)"
               git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" data ) || echo "save failed, will retry next tick"
           }
-          end=$(( $(date +%s) + 330*60 ))
+          end=$(( $(date +%s) + 50*60 ))
           while :; do
             # pick up any code changes pushed to main since this run started (mem's memory in data/ is untouched)
             git fetch -q --depth 1 origin "${{ github.ref_name }}" && git reset -q --hard FETCH_HEAD || echo "could not refresh code, using what's here"
@@ -73,12 +73,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DATA_DIR: data
-          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY || secrets.MEM_PRIV_KEY }}
           RPC_URL: ${{ secrets.RPC_URL }}
-          JUPITER_API_KEY: ${{ secrets.JUPITER_API_KEY }}
+          JUPITER_API_KEY: ${{ secrets.JUPITER_API_KEY || secrets.API_KEY }}
           EXCLUDE_WALLETS: ${{ secrets.EXCLUDE_WALLETS }}
           MEM_MINT: ${{ vars.MEM_MINT }}
-          DRY_RUN: ${{ vars.DRY_RUN }}
+          FEE_MODE: ${{ vars.FEE_MODE }}
+          DRY_RUN: ${{ vars.DRY_RUN || vars.DRYRUN }}
           FIRST_TRIP_SOL: ${{ vars.FIRST_TRIP_SOL }}
           MIN_DROP_SOL: ${{ vars.MIN_DROP_SOL }}
           TOP_N: ${{ vars.TOP_N }}
