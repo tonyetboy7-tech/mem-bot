@@ -14,35 +14,39 @@ To launch, see **LAUNCH.md** (mem runs free on GitHub Actions, site on Vercel). 
 
 ### 2. Watch the trenches (the radar)
 - **Every 10 minutes**, mem scans:
-  - GeckoTerminal's trending Solana pools (top 40 over the last hour, and the top 20 over the last 6 hours)
-  - the busiest PumpSwap and pump.fun bonding-curve pools
+  - Jupiter's live top lists: top trending, top traded and top organic coins over the last hour, 6 hours and 24 hours (the same kind of boards Axiom's Discover page shows)
+  - GeckoTerminal's trending Solana pools and the busiest PumpSwap and pump.fun pools
   - DexScreener's latest boosted coins and profiles
-- **On the site:** the 12 coins he's watching appear in random order with no scores, so nobody can tell which ones he'll buy.
+- **On the site:** about 24 hot coins he's watching, in random order with no scores, so nobody can tell which ones he'll buy. The radar uses looser "worth watching" rules than buying (at least an hour old, $100k+ market cap, $20k+ liquidity, real volume and traders, not crashing), and it's topped up with the busiest live coins if needed, so it's never empty.
 - **Rotation:** a coin shown on the radar rests for an hour before it can appear again, as long as there are enough fresh coins. Coins he already bought never come back.
+- **Jupiter key:** the top lists work best when mem's Jupiter key has the **Tokens** permission ticked as well as Swap. Without it mem uses Jupiter's free endpoint, and if that's down too, the other sources.
 
 ### 3. Rules every coin must pass
 | Rule | Limit |
 |---|---|
-| Age | 30 minutes to 30 days |
-| Market cap | $75k to $100M |
-| Liquidity | $15k or more |
+| Age | 2 hours to 120 days (it has already survived its first hours) |
+| Market cap | $150k to $150M |
+| Liquidity | $30k or more |
 | Last hour volume | $40k or more |
 | Last hour trades | 250 or more |
-| Price, last hour | not up more than 600%, not down more than 25% |
-| Price, last 5 min | not down more than 15% |
+| Price, last hour | not up more than 400%, not down more than 20% |
+| Price, last 5 min | not down more than 12% |
+| Holders | 800 or more (when Jupiter knows the count) |
+| Organic score | 20 or more on Jupiter's 0-100 score (mostly real traders, not bots) |
 | Socials | must have an X account |
 | **Repeat** | **never. mem never buys the same coin twice** |
 
 ### 4. Score (0–100)
-Each coin is ranked against the other coins that passed, on five things:
+Each coin is ranked against the other coins that passed, on six things:
 
 | Part | Weight | What it measures |
 |---|---|---|
-| Momentum | 25% | this hour's volume compared with its recent average |
-| Crowd | 25% | number of buys, weighted by how buy-heavy the hour is |
-| Attention | 25% | trending rank, having an X account and a website, plus X mentions if an X API key is set |
-| Strength | 15% | price change over 1 hour and 6 hours |
-| Depth | 10% | liquidity compared with market cap |
+| Momentum | 20% | this hour's volume compared with its recent average |
+| Crowd | 20% | number of buys, weighted by how buy-heavy the hour is |
+| Attention | 20% | how high it sits on Jupiter's top lists and GeckoTerminal trending, having an X account and a website, plus X mentions if an X API key is set |
+| Staying power | 25% | organic score, number of holders and whether that's growing, all-day volume for its size, and how long it has survived |
+| Strength | 10% | price change over 1 hour and 6 hours |
+| Depth | 5% | liquidity compared with market cap |
 
 Paid boosts never count.
 
