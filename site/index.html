@@ -237,6 +237,8 @@ h2{font-family:var(--display);font-weight:400;font-size:clamp(34px,6vw,56px);lin
 .snd[aria-pressed="false"] .wave{display:none}
 .snd .x{display:none}
 .snd[aria-pressed="false"] .x{display:inline}
+.snd.wait{animation:sndpop 1.1s ease-in-out infinite}
+@keyframes sndpop{0%,100%{transform:scale(1)}50%{transform:scale(1.12) rotate(-3deg)}}
 @keyframes wv{to{opacity:.35}}
 
 /* game */
@@ -634,7 +636,7 @@ window.memAudio = (function(){
     return t;
   }
   function phrase(){
-    if (!on || !ctx) return;
+    if (!on || !ctx || ctx.state !== 'running') return;
     const t0 = ctx.currentTime + 0.05;
     musicBus.gain.setTargetAtTime(0.1, t0, 0.05);
     giggle(memes(t0) + 0.06);
@@ -642,7 +644,13 @@ window.memAudio = (function(){
   let gigTimer = null;
   function loopGiggle(){ clearTimeout(gigTimer); gigTimer = setTimeout(() => { if (on && !document.hidden) phrase(); loopGiggle(); }, 27000 + Math.random() * 6000); }
 
-  function setUI(){ btn.setAttribute('aria-pressed', on ? 'true' : 'false'); btn.setAttribute('aria-label', on ? 'Turn sound off' : 'Turn sound on'); lbl.textContent = on ? 'sound on' : (started ? 'sound off' : 'tap for sound'); }
+  /* the browser may hold sound back until the visitor's first tap/click/key; until then the button pulses */
+  const blocked = () => on && ctx && ctx.state !== 'running';
+  function setUI(){
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false'); btn.setAttribute('aria-label', blocked() ? 'Tap to hear mem' : on ? 'Turn sound off' : 'Turn sound on');
+    lbl.textContent = blocked() ? 'tap for sound!' : on ? 'sound on' : (started ? 'sound off' : 'tap for sound');
+    btn.classList.toggle('wait', !!blocked());
+  }
   let unlockEl = null;
   function unlock(){
     try {
@@ -652,13 +660,20 @@ window.memAudio = (function(){
     try { const b = ctx.createBuffer(1, 1, 22050), src = ctx.createBufferSource(); src.buffer = b; src.connect(ctx.destination); src.start(0); } catch(e){}
     if (ctx.state !== 'running') ctx.resume().catch(() => {});
   }
+  let heardOnce = false;
   function turnOn(){
-    if (!ctx) build();
+    if (!ctx){
+      build();
+      ctx.onstatechange = () => {
+        setUI();
+        if (ctx.state === 'running'){ nextT = Math.max(nextT, ctx.currentTime + 0.05); if (!heardOnce){ heardOnce = true; setTimeout(() => { if (on) phrase(); }, 5000); } }
+      };
+    }
     unlock();
     on = true; started = true;
     master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setTargetAtTime(0.55, ctx.currentTime, 0.25);
     if (!timer){ nextT = ctx.currentTime + 0.08; stepIdx = 0; timer = setInterval(sched, 25); }
-    loopGiggle(); setTimeout(() => { if (on) phrase(); }, 6000);
+    loopGiggle(); setTimeout(() => { if (on && !heardOnce && ctx.state === 'running'){ heardOnce = true; phrase(); } }, 6000);
     setUI();
   }
   function turnOff(){
@@ -666,7 +681,7 @@ window.memAudio = (function(){
     if (ctx){ master.gain.setTargetAtTime(0, ctx.currentTime, 0.08); setTimeout(() => { if (!on){ clearInterval(timer); timer = null; ctx.suspend(); } }, 400); }
     clearTimeout(gigTimer); setUI();
   }
-  btn.addEventListener('click', e => { e.stopPropagation(); if (on){ turnOff(); try { localStorage.setItem('mem_sound_v2', 'off'); } catch(err){} } else { turnOn(); try { localStorage.setItem('mem_sound_v2', 'on'); } catch(err){} } });
+  btn.addEventListener('click', e => { e.stopPropagation(); if (blocked()){ unlock(); return; } if (on){ turnOff(); try { localStorage.setItem('mem_sound_v2', 'off'); } catch(err){} } else { turnOn(); try { localStorage.setItem('mem_sound_v2', 'on'); } catch(err){} } });
   const firstTouch = e => {
     if (e.target && e.target.closest && e.target.closest('#snd')) return;
     window.removeEventListener('pointerdown', firstTouch, true); window.removeEventListener('keydown', firstTouch, true);
@@ -674,12 +689,14 @@ window.memAudio = (function(){
   };
   window.addEventListener('pointerdown', firstTouch, true); window.addEventListener('keydown', firstTouch, true);
   const keepAlive = () => { if (on && ctx && ctx.state !== 'running') unlock(); };
-  window.addEventListener('pointerdown', keepAlive, true); window.addEventListener('touchend', keepAlive, true); window.addEventListener('keydown', keepAlive, true);
+  ['pointerdown', 'pointerup', 'mousedown', 'touchstart', 'touchend', 'click', 'keydown'].forEach(ev => window.addEventListener(ev, keepAlive, { capture: true, passive: true }));
   document.addEventListener('visibilitychange', () => {
     if (!ctx || !on) return;
     if (document.hidden){ ctx.suspend(); } else { ctx.resume(); nextT = Math.max(nextT, ctx.currentTime + 0.05); }
   });
   setUI();
+  /* start the music as soon as the site opens (browsers that need a tap first start it on the very first tap, click or key) */
+  if (wantOn){ try { turnOn(); } catch(e){} }
   return { boing, giggle, phrase };
 })();
 
@@ -866,7 +883,7 @@ function drawPill(ctx, len, wid, lw){
   const acct = a => `<a href="https://solscan.io/account/${esc(a)}" target="_blank" rel="noopener" class="mono">${esc(shortA(a))}</a>`;
   const logo = (img, sym, cls) => `<span class="${cls}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" onerror="this.remove()">` : ''}${img ? '' : esc((sym || '?')[0])}</span>`;
   const STATUS = { idle: 'chilling till the next trip', claiming: 'collecting fees', scanning: 'scanning the trenches', shopping: 'shopping', sharing: 'sharing the bag', saving: 'saving up' };
-  const DEF_RULES = { firstTripSol: 2, gasPct: 0.1, minDropSol: 0.3, topN: 50, minHold: '1000000000000', maxSharePct: 0.1, maxPoolPct: 0.02, filters: { minAgeH: 0.5, maxAgeDays: 30, minMcap: 75000, maxMcap: 100000000, minLiq: 15000, minVol1h: 40000, minTx1h: 250, maxChg1h: 600, cooldownH: 24 }, safety: { maxTop10: 0.5, maxRoundTripLoss: 0.15 } };
+  const DEF_RULES = { firstTripSol: 2, gasPct: 0.1, minDropSol: 0.3, topN: 50, minHold: '1000000000000', maxSharePct: 0.1, maxPoolPct: 0.02, filters: { minAgeH: 2, maxAgeDays: 120, minMcap: 150000, maxMcap: 150000000, minLiq: 30000, minVol1h: 40000, minTx1h: 250, maxChg1h: 400, cooldownH: 24, minHolders: 800, minOrganic: 20 }, safety: { maxTop10: 0.5, maxRoundTripLoss: 0.15 } };
 
   let feed = null, showAll = false, lastChecked = '';
   async function load(){
@@ -936,8 +953,8 @@ function drawPill(ctx, len, wid, lw){
     $('rulesList').innerHTML = [
       `mem's first shopping trip starts when the $mem creator fees in his piggy bank reach ${r.firstTripSol || first.target} SOL. after that he shops every hour.`,
       `${Math.round(r.gasPct * 100)}% of each trip pays transaction fees and opens a token account in each holder's wallet. the rest buys memes. if an hour's fees can't cover that, they roll into the next hour.`,
-      `he scans every Solana coin trending in the last hour and shows the ones he's watching on his radar, in no particular order.`,
-      `he only looks at coins ${fl.minAgeH < 1 ? Math.round(fl.minAgeH * 60) + ' minutes' : fl.minAgeH + 'h'} to ${fl.maxAgeDays} days old, ${usd(fl.minMcap)} to ${usd(fl.maxMcap)} market cap, with ${usd(fl.minLiq)}+ liquidity, ${usd(fl.minVol1h)}+ volume and ${fl.minTx1h}+ trades in the last hour, and an X account. nothing up more than ${fl.maxChg1h}% in an hour, nothing dumping.`,
+      `he scans the top trending, top traded and top organic coins on Solana right now (the same kind of boards Axiom's Discover page shows), plus GeckoTerminal and DexScreener, and keeps about 24 hot ones on his radar, in no particular order.`,
+      `he only looks at coins ${fl.minAgeH < 1 ? Math.round(fl.minAgeH * 60) + ' minutes' : fl.minAgeH + 'h'} to ${fl.maxAgeDays} days old, ${usd(fl.minMcap)} to ${usd(fl.maxMcap)} market cap, with ${usd(fl.minLiq)}+ liquidity, ${usd(fl.minVol1h)}+ volume and ${fl.minTx1h}+ trades in the last hour, and an X account${fl.minHolders ? `, at least ${fl.minHolders.toLocaleString()} holders and mostly real (organic) traders` : ''}. nothing up more than ${fl.maxChg1h}% in an hour, nothing dumping. he likes coins with staying power, not ones that die tomorrow.`,
       `he never buys the same coin twice.`,
       `he scores them on momentum, crowd, attention, strength and depth. paid boosts never count.`,
       `every pick must have mint and freeze authority revoked, not flagged as a rug or honeypot on RugCheck, top 10 wallets under ${Math.round(sf.maxTop10 * 100)}%, and pass a buy-and-sell test losing under ${Math.round(sf.maxRoundTripLoss * 100)}%.`,
