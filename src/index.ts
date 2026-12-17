@@ -124,17 +124,26 @@ export async function cycle(): Promise<boolean> {
   try {
     /* 1. collect creator fees (test mode: just use the SOL in mem's wallet) */
     status('claiming');
-    const fee = await claimCreatorFees().catch(e => { log('claim failed', e.message); return { sol: 0, tx: undefined as string | undefined }; });
+    const direct = CFG.feeMode === 'direct' && !CFG.testMode;
+    const fee = direct ? { sol: 0, tx: undefined as string | undefined }
+      : await claimCreatorFees().catch(e => { log('claim failed', e.message); return { sol: 0, tx: undefined as string | undefined }; });
     s.piggySol += fee.sol; s.totals.solClaimed += fee.sol;
     s.feePool = (s.feePool || 0) + fee.sol;
     let balStart = 0;
     if (!CFG.dryRun) {
       s.memBalanceSol = balStart = await solBalance(wallet().publicKey);
       const spendable = Math.max(0, s.memBalanceSol - CFG.reserveSol);
-      // test runs spend what you sent; for real, mem only spends SOL that came in as creator fees
-      s.piggySol = CFG.testMode ? spendable : Math.min(spendable, s.feePool);
+      if (direct) {
+        // fees are sent straight to mem's wallet: whatever arrived since his last run is new fees, and he spends it all
+        const arrived = s.lastBalSol === undefined ? spendable : Math.max(0, balStart - s.lastBalSol);
+        fee.sol = arrived; s.totals.solClaimed += arrived;
+        s.piggySol = spendable;
+      } else {
+        // test runs spend what you sent; in claim mode mem only spends SOL that came in as claimed creator fees
+        s.piggySol = CFG.testMode ? spendable : Math.min(spendable, s.feePool);
+      }
     }
-    log(`claimed ${fee.sol.toFixed(4)} SOL, mem can spend ${s.piggySol.toFixed(4)} SOL`);
+    log(`${direct ? 'fees received' : 'claimed'} ${fee.sol.toFixed(4)} SOL, mem can spend ${s.piggySol.toFixed(4)} SOL`);
 
     /* before launch: nothing to do until the piggy bank reaches the first-trip target */
     if (!CFG.testMode && !s.firstTripDone && s.piggySol < CFG.firstTripSol) {
@@ -272,6 +281,7 @@ export async function cycle(): Promise<boolean> {
     log('cycle error', (e as Error).stack);
     ok = boughtAny; // nothing bought yet → safe to retry on the next run
   } finally {
+    if (!CFG.dryRun) { try { s.lastBalSol = await solBalance(wallet().publicKey); s.memBalanceSol = s.lastBalSol; } catch {} }
     s.status = 'idle'; writeFeed(s); save(s); busy = false;
   }
   return ok;

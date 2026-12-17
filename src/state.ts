@@ -17,6 +17,7 @@ export interface State {
   board: { wallet: string; balance: string; share: number }[];
   testHolders?: string[];
   firstTripDone?: boolean;
+  lastBalSol?: number; // mem's SOL balance at the end of his last run (direct mode: anything above it is new fees)
   feePool?: number;  // SOL that came in as claimed creator fees and hasn't been spent yet (mem only ever spends this)
   bought?: Record<string, number>; // every coin mem has ever bought (he never buys one twice)
   seen?: Record<string, number>;   // when each coin was last shown on the radar

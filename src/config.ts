@@ -12,6 +12,9 @@ export const CFG = {
   testIntervalMin: num('TEST_INTERVAL_MIN', 3),
   pumpOnly: process.env.PUMP_ONLY ? process.env.PUMP_ONLY === 'true' : TEST,
   dryRun: process.env.DRY_RUN !== 'false',
+  /** where fees come from. 'direct' (default): the creator fees are sent straight to mem's wallet, so mem spends whatever SOL
+   *  lands there (above his reserve). 'claim': mem's wallet is the coin's creator and claims the fees itself through PumpPortal. */
+  feeMode: (process.env.FEE_MODE || 'direct') as 'direct' | 'claim',
   rpc: process.env.RPC_URL || 'https://api.mainnet-beta.solana.com',
   privateKey: process.env.PRIVATE_KEY || '',
   memMint: process.env.MEM_MINT || '',
