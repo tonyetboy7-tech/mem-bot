@@ -316,9 +316,18 @@ export async function radarScan() {
   radarBusy = true;
   try {
     const looked = await marketData(await discover());
-    for (const c of looked) c.reject = rejectFor(c);
+    /* the radar uses mem's looser "worth watching" rules, so it's always full of hot coins (buying uses the strict rules) */
+    for (const c of looked) c.reject = rejectFor(c, CFG.radarFilters);
+    const ranked = scoreAll(looked.filter(c => !c.reject)).slice(0, CFG.radarSize * 2);
+    /* never a near-empty radar: top up with the busiest coins that are at least alive and tradable */
+    if (ranked.length < CFG.radarSize) {
+      const extra = looked
+        .filter(c => !ranked.includes(c) && !s.bought![c.mint] && !CFG.denylist.includes(c.mint) && c.liqUsd >= 10_000 && c.mcap >= 50_000 && c.v1h > 0 && !(c.tags || []).some(t => t === 'lst' || t === 'stocks'))
+        .sort((x, y) => y.v1h - x.v1h)
+        .slice(0, CFG.radarSize - ranked.length);
+      ranked.push(...extra);
+    }
     /* rotate: coins shown in the last hour rest, unless there aren't enough fresh ones */
-    const ranked = scoreAll(looked.filter(c => !c.reject)).slice(0, CFG.radarSize * 3);
     const now = Date.now(), restMs = CFG.radarFreshMin * 60000;
     const fresh = ranked.filter(c => !s.seen![c.mint] || now - s.seen![c.mint] > restMs);
     const rested = ranked.filter(c => !fresh.includes(c));
@@ -326,11 +335,13 @@ export async function radarScan() {
     for (const c of passed) s.seen![c.mint] = now;
     for (const [m, t] of Object.entries(s.seen!)) if (now - t > 2 * 864e5) delete s.seen![m];
     for (let i = passed.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [passed[i], passed[j]] = [passed[j], passed[i]]; }
+    /* "said no to" uses the real buying rules */
+    for (const c of looked) c.reject = rejectFor(c);
     s.radar = passed.map(c => ({ symbol: c.symbol, name: c.name, image: c.image, url: c.url, mcap: Math.round(c.mcap), chg1h: c.chg1h, v1h: Math.round(c.v1h) }));
-    s.radarNo = looked.filter(c => c.reject && c.reject !== 'not a pump.fun coin' && c.reject !== 'already bought').sort((a, b) => b.v1h - a.v1h).slice(0, 6).map(c => ({ symbol: c.symbol, reject: c.reject }));
+    s.radarNo = looked.filter(c => c.reject && !passed.includes(c) && c.reject !== 'not a pump.fun coin' && c.reject !== 'already bought').sort((a, b) => b.v1h - a.v1h).slice(0, 6).map(c => ({ symbol: c.symbol, reject: c.reject }));
     s.radarAt = new Date().toISOString();
     if (!busy) writeFeed(s);
-    log(`radar: watching ${s.radar.length} coins`);
+    log(`radar: watching ${s.radar.length} of ${looked.length} coins found`);
   } catch (e) { log('radar scan failed', (e as Error).message); }
   finally { radarBusy = false; }
 }

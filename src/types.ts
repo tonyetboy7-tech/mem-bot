@@ -6,6 +6,9 @@ export interface Candidate {
   chg5m: number; chg1h: number; chg6h: number; ageH: number;
   x?: string; site?: string;
   geckoRank?: number; boosted?: boolean; xMentions1h?: number;
+  /** from Jupiter's live top lists (top trending / top traded / top organic, like Axiom's Discover page) */
+  jupHits?: number; jupRank?: number; holders?: number; holderChg1h?: number; organic?: number;
+  traders1h?: number; v24h?: number; tags?: string[];
   parts?: Record<string, number>; score?: number; reject?: string;
 }
 export interface Recipient { wallet: string; balance: string; share: number; amount?: string; }

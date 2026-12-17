@@ -10,7 +10,14 @@ export function metrics(c: Candidate) {
     momentum: c.v1h / avgHour6,                                   // this hour vs its recent average
     crowd: c.buys1h * (c.buys1h / total),                         // many buyers, mostly buying
     attention: (c.geckoRank ? (21 - Math.min(20, c.geckoRank)) / 20 : 0) * 2
+      + (c.jupHits || 0) * 0.6 + (c.jupRank ? (101 - Math.min(100, c.jupRank)) / 100 : 0) * 1.5
       + (c.x ? 0.5 : 0) + (c.site ? 0.25 : 0) + Math.log1p(c.xMentions1h || 0),
+    // staying power: a real crowd, real (organic) trading, steady all-day volume, and it has already survived a while
+    staying: ((c.organic ?? 35) / 100) * 1.5
+      + Math.log10(1 + (c.holders ?? 0)) / 5
+      + clamp((c.v24h ?? c.v6h * 3) / Math.max(1, c.mcap), 0, 3) / 3 * 0.6
+      + Math.min(c.ageH, 72) / 72 * 0.6
+      + clamp((c.holderChg1h ?? 0) / 5, -0.5, 0.5),
     strength: clamp(c.chg1h, -15, 150) + 0.3 * clamp(c.chg6h, -50, 300),
     depth: c.liqUsd / Math.max(1, c.mcap),                        // healthy liquidity for its size
   };

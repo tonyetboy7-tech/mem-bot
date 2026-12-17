@@ -26,7 +26,7 @@ export const CFG = {
   prelaunchCheckMin: num('PRELAUNCH_CHECK_MIN', 5), // before the first trip, claim + check this often
   minDropSol: num('MIN_DROP_SOL', TEST ? 0.003 : 0.3), // after launch: an hour below this rolls into the next hour
   radarMin: num('RADAR_MIN', 10),          // refresh 'on mem's radar' this often
-  radarSize: num('RADAR_SIZE', 12),
+  radarSize: num('RADAR_SIZE', 24),
   radarFreshMin: num('RADAR_FRESH_MIN', 60), // a coin shown on the radar rests this long before it can show again (if there are enough fresh coins)
   minBuySol: num('MIN_BUY_SOL', TEST ? 0.002 : 0.05),  // smallest single buy
   dropOverheadSol: num('DROP_OVERHEAD_SOL', TEST ? 0.0005 : 0.01), // tx fees per drop
@@ -48,25 +48,32 @@ export const CFG = {
   /** what mem will even look at */
   filters: TEST ? {
     minAgeH: 0.5, maxAgeDays: 30, minMcap: 50_000, maxMcap: 100_000_000, minLiq: 10_000, minVol1h: 10_000, minTx1h: 100,
-    maxChg1h: 500, minChg1h: -25, minChg5m: -15, requireX: false, cooldownH: 1,
+    maxChg1h: 500, minChg1h: -25, minChg5m: -15, requireX: false, cooldownH: 1, minHolders: 0, minOrganic: 0,
   } : {
-    minAgeH: 0.5,          // at least 30 minutes old (no snipes)
-    maxAgeDays: 30,        // still fresh
-    minMcap: 75_000,       // has proven something
-    maxMcap: 100_000_000,  // still room to go crazier
-    minLiq: 15_000,
+    minAgeH: 2,            // survived its first hours (most coins that die, die early)
+    maxAgeDays: 120,
+    minMcap: 150_000,      // has proven something
+    maxMcap: 150_000_000,  // still room to go crazier
+    minLiq: 30_000,        // deep enough to hold up
     minVol1h: 40_000,
     minTx1h: 250,
-    maxChg1h: 600,         // not buying a vertical candle
-    minChg1h: -25,
-    minChg5m: -15,         // not mid-dump
+    maxChg1h: 400,         // not buying a vertical candle
+    minChg1h: -20,
+    minChg5m: -12,         // not mid-dump
     requireX: true,
     cooldownH: 24,         // (mem also never buys any coin twice: see state.bought)
+    minHolders: 800,       // a real crowd (checked when Jupiter knows the count)
+    minOrganic: 20,        // Jupiter's organic score: mostly real traders, not bots
+  },
+  /** "on mem's radar": the hot coins he's watching. Looser than his buying rules, so the radar is always full. */
+  radarFilters: {
+    minAgeH: 1, maxAgeDays: 365, minMcap: 100_000, maxMcap: 500_000_000, minLiq: 20_000, minVol1h: 15_000, minTx1h: 100,
+    maxChg1h: 3000, minChg1h: -40, minChg5m: -30, requireX: false, cooldownH: 0, minHolders: 300, minOrganic: 10,
   },
   /** test mode only: used when nothing passes the normal rules, so a practice run still finds a coin */
   relaxedFilters: {
     minAgeH: 0.25, maxAgeDays: 60, minMcap: 25_000, maxMcap: 200_000_000, minLiq: 5_000, minVol1h: 3_000, minTx1h: 30,
-    maxChg1h: 1000, minChg1h: -35, minChg5m: -20, requireX: false, cooldownH: 1,
+    maxChg1h: 1000, minChg1h: -35, minChg5m: -20, requireX: false, cooldownH: 1, minHolders: 0, minOrganic: 0,
   },
   safety: {
     maxTop10: TEST ? 0.6 : 0.5,  // top 10 real wallets (not pools) hold at most this share
@@ -74,7 +81,7 @@ export const CFG = {
     probeSol: 0.02,
     maxChecks: 15,
   },
-  weights: { momentum: 0.25, crowd: 0.25, attention: 0.25, strength: 0.15, depth: 0.10 },
+  weights: { momentum: 0.20, crowd: 0.20, attention: 0.20, staying: 0.25, strength: 0.10, depth: 0.05 },
   denylist: list('DENYLIST'),
 };
 
