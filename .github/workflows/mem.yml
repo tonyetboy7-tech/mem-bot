@@ -1,19 +1,23 @@
-# mem's heartbeat: runs every 5 minutes on GitHub's free runners (free for public repos).
+# mem's heartbeat on GitHub's free runners (free for public repos).
+# GitHub's timer alone is unreliable (it can drop to a couple of runs a day), so each run stays awake for
+# about 5.5 hours, ticking every 5 minutes, then starts the next run itself. The timer below is only a backup
+# that restarts the chain if it ever stops. To pause mem completely: Actions > mem > "..." > Disable workflow.
 # mem's memory and public feed live on the "data" branch: data/public/feed.json is what the site reads.
 name: mem
 on:
   schedule:
-    - cron: '2-59/5 * * * *'   # every 5 minutes, off the busy top of the hour
+    - cron: '7 * * * *'        # backup: restarts the chain within the hour if it ever stops
   workflow_dispatch: {}        # "Run workflow" button for a manual tick
 concurrency:
   group: mem
   cancel-in-progress: false
 permissions:
   contents: write
+  actions: write   # lets a run start the next one
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v5
       - name: Load mem's memory
@@ -42,9 +46,30 @@ jobs:
           key: deps-${{ hashFiles('package.json') }}
       - if: steps.deps.outputs.cache-hit != 'true'
         run: npm install --no-audit --no-fund
-      - name: mem's tick
-        run: npx tsx src/tick.ts
+      - name: mem's ticks (every 5 minutes for about 5.5 hours)
+        id: ticks
+        run: |
+          save() {
+            [ -s data/state.json ] || { echo "no memory to save"; return 0; }
+            ( cd data
+              rm -rf .git
+              git init -q -b data
+              git config user.name "mem"
+              git config user.email "mem@users.noreply.github.com"
+              git add -A
+              git commit -qm "mem $(date -u +%FT%TZ)"
+              git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}.git" data ) || echo "save failed, will retry next tick"
+          }
+          end=$(( $(date +%s) + 330*60 ))
+          while :; do
+            timeout 20m npx tsx src/tick.ts || echo "tick failed, trying again next tick"
+            save
+            now=$(date +%s)
+            [ "$now" -ge "$end" ] && break
+            sleep $(( 300 - (now + 180) % 300 ))   # wake at :x2 / :x7 past each 5 minutes
+          done
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DATA_DIR: data
           PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
           RPC_URL: ${{ secrets.RPC_URL }}
@@ -55,15 +80,8 @@ jobs:
           FIRST_TRIP_SOL: ${{ vars.FIRST_TRIP_SOL }}
           MIN_DROP_SOL: ${{ vars.MIN_DROP_SOL }}
           TOP_N: ${{ vars.TOP_N }}
-      - name: Save mem's memory
-        if: always()
-        run: |
-          [ -s data/state.json ] || { echo "no memory to save"; exit 0; }
-          cd data
-          rm -rf .git
-          git init -q -b data
-          git config user.name "mem"
-          git config user.email "mem@users.noreply.github.com"
-          git add -A
-          git commit -qm "mem $(date -u +%FT%TZ)"
-          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
+      - name: Start the next run
+        if: ${{ !cancelled() && steps.ticks.outcome == 'success' }}
+        run: gh workflow run mem.yml --ref "${{ github.ref_name }}" -R "${{ github.repository }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
