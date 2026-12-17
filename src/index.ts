@@ -1,7 +1,7 @@
 import { PublicKey } from '@solana/web3.js';
 import { CFG, LAMPORTS, SOL_MINT } from './config';
 import { claimCreatorFees } from './fees';
-import { discover, marketData, quickReject, xMentions } from './scan';
+import { discover, marketData, notMeme, quickReject, xMentions } from './scan';
 import { scoreAll } from './score';
 import { deepCheck } from './safety';
 import { buy, quote } from './buy';
@@ -322,7 +322,7 @@ export async function radarScan() {
     /* never a near-empty radar: top up with the busiest coins that are at least alive and tradable */
     if (ranked.length < CFG.radarSize) {
       const extra = looked
-        .filter(c => !ranked.includes(c) && !s.bought![c.mint] && !CFG.denylist.includes(c.mint) && c.liqUsd >= 10_000 && c.mcap >= 50_000 && c.v1h > 0 && !(c.tags || []).some(t => t === 'lst' || t === 'stocks'))
+        .filter(c => !ranked.includes(c) && !s.bought![c.mint] && !CFG.denylist.includes(c.mint) && c.liqUsd >= 10_000 && c.mcap >= 50_000 && c.v1h > 0 && !notMeme(c))
         .sort((x, y) => y.v1h - x.v1h)
         .slice(0, CFG.radarSize - ranked.length);
       ranked.push(...extra);
@@ -338,7 +338,7 @@ export async function radarScan() {
     /* "said no to" uses the real buying rules */
     for (const c of looked) c.reject = rejectFor(c);
     s.radar = passed.map(c => ({ symbol: c.symbol, name: c.name, image: c.image, url: c.url, mcap: Math.round(c.mcap), chg1h: c.chg1h, v1h: Math.round(c.v1h) }));
-    s.radarNo = looked.filter(c => c.reject && !passed.includes(c) && c.reject !== 'not a pump.fun coin' && c.reject !== 'already bought').sort((a, b) => b.v1h - a.v1h).slice(0, 6).map(c => ({ symbol: c.symbol, reject: c.reject }));
+    s.radarNo = looked.filter(c => c.reject && !passed.includes(c) && !passed.some(p => p.symbol === c.symbol) && c.reject !== 'not a pump.fun coin' && c.reject !== 'already bought' && c.reject !== 'not a meme').sort((a, b) => b.v1h - a.v1h).slice(0, 6).map(c => ({ symbol: c.symbol, reject: c.reject }));
     s.radarAt = new Date().toISOString();
     if (!busy) writeFeed(s);
     log(`radar: watching ${s.radar.length} of ${looked.length} coins found`);

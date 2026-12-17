@@ -156,9 +156,22 @@ export async function marketData(found: Map<string, Hint>): Promise<Candidate[]>
   return out;
 }
 
+/** majors, stablecoins, wrapped/bridged coins, staked SOL and tokenized stocks: real coins, but not memes */
+const MAJORS = new Set(['BTC', 'WBTC', 'CBBTC', 'ZBTC', 'TBTC', 'XBTC', 'ETH', 'WETH', 'SOL', 'WSOL', 'AVAX', 'BNB', 'XRP', 'SUI', 'TRX', 'LINK', 'ADA', 'DOT', 'LTC', 'TON',
+  'HYPE', 'JUP', 'JTO', 'PYTH', 'RAY', 'ORCA', 'JLP', 'MSOL', 'JITOSOL', 'BSOL', 'INF', 'DRIFT', 'KMNO', 'MET', 'W', 'ZEC', 'XAUT', 'PAXG']);
+export function notMeme(c: { symbol: string; name: string; tags?: string[] }): boolean {
+  const sym = String(c.symbol || '').toUpperCase().replace(/^\$/, ''), name = String(c.name || '');
+  if (MAJORS.has(sym)) return true;
+  if (/USD|EUR|GBP/.test(sym) && sym.length <= 8) return true;                  // stablecoins (USDC, USDT, JupUSD, PYUSD, USD1, EURC…)
+  if (/\b(wrapped|bridged|wormhole|portal|staked)\b/i.test(name)) return true;
+  if ((c.tags || []).some(t => t === 'lst' || t === 'stocks')) return true;
+  return false;
+}
+
 /** Step 3: quick rules. Returns why mem says no, or null. */
 export function quickReject(c: Candidate, recent: Record<string, number>, f: typeof CFG.filters = CFG.filters): string | null {
   if (CFG.denylist.includes(c.mint)) return 'on the no list';
+  if (notMeme(c)) return 'not a meme';
   if (CFG.pumpOnly && !(c.mint.endsWith('pump') || c.dexId === 'pumpswap' || c.dexId === 'pumpfun')) return 'not a pump.fun coin';
   if (recent[c.mint] && Date.now() - recent[c.mint] < f.cooldownH * 3.6e6) return 'already bought today';
   if (c.ageH < f.minAgeH) return 'too new';
@@ -171,7 +184,6 @@ export function quickReject(c: Candidate, recent: Record<string, number>, f: typ
   if (c.chg1h > f.maxChg1h) return 'too hot right now';
   if (c.chg1h < f.minChg1h || c.chg5m < f.minChg5m) return 'dumping';
   if (f.requireX && !c.x) return 'no X account';
-  if (c.tags?.includes('lst') || c.tags?.includes('stocks')) return 'not a meme';
   if (f.minHolders && c.holders !== undefined && c.holders < f.minHolders) return 'too few holders';
   if (f.minOrganic && c.organic !== undefined && c.organic < f.minOrganic) return 'mostly bots';
   return null;
