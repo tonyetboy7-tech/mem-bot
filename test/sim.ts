@@ -12,7 +12,7 @@ const cands = [
   c({ mint: 'C', symbol: 'ROCKET', chg1h: 720 }),
   c({ mint: 'D', symbol: 'BABY', ageH: 0.2 }),
   c({ mint: 'E', symbol: 'DUMP', chg5m: -25 }),
-  c({ mint: 'F', symbol: 'WHALE', mcap: 150_000_000 }),
+  c({ mint: 'F', symbol: 'WHALE', mcap: 200_000_000 }),
   c({ mint: 'G', symbol: 'GHOST', x: undefined }),
   c({ mint: 'H', symbol: 'BONKLE', v1h: 500_000, buys1h: 2000, sells1h: 1900, geckoRank: 15, liqUsd: 300_000 }),
   c({ mint: 'I', symbol: 'REPEAT' }),
